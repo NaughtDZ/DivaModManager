@@ -40,7 +40,10 @@ namespace DivaModManager
             }
             var cancellationToken = new CancellationTokenSource();
             var requestUrls = new Dictionary<string, List<string>>();
-            var DMArequestUrl = "https://divamodarchive.com/api/v1/posts/posts?";
+            // The old batch endpoint (posts/posts?post_id=...) now answers HTTP 400 and the
+            // uncaught exception left every control disabled, which looked like a freeze.
+            // Fetch the post list once instead and match the local mods by id below.
+            var DMArequestUrl = "https://divamodarchive.com/api/v1/posts?limit=5000";
             var mods = Directory.GetDirectories(path).Where(x => File.Exists($"{x}{Global.s}mod.json")).ToList();
             var modList = new Dictionary<string, List<string>>();
             var DMAmodList = new List<string>();
@@ -84,7 +87,6 @@ namespace DivaModManager
                     }
                     else if (metadata.id != null)
                     {
-                        DMArequestUrl += $"post_id={metadata.id}&";
                         DMAmodList.Add(mod);
                     }
                 }
@@ -101,7 +103,7 @@ namespace DivaModManager
                 }
 
             }
-            if (requestUrls.Count == 0 && !DMArequestUrl.Contains("post_id"))
+            if (requestUrls.Count == 0 && DMAmodList.Count == 0)
             {
                 Global.logger.WriteLine("No mod updates available.", LoggerType.Info);
                 main.GameBox.IsEnabled = true;
@@ -146,10 +148,18 @@ namespace DivaModManager
                     }
                 }
                 // DivaModArchive updates
-                if (DMArequestUrl.Contains("post_id"))
+                if (DMAmodList.Count > 0)
                 {
-                    var responseString = await client.GetStringAsync(DMArequestUrl);
-                    DMAresponse = JsonSerializer.Deserialize<List<DivaModArchivePost>>(responseString);
+                    try
+                    {
+                        var responseString = await client.GetStringAsync(DMArequestUrl);
+                        DMAresponse = JsonSerializer.Deserialize<List<DivaModArchivePost>>(responseString)
+                            ?? new List<DivaModArchivePost>();
+                    }
+                    catch (Exception e)
+                    {
+                        Global.logger.WriteLine($"Error occurred while getting DMA posts ({e.Message})", LoggerType.Error);
+                    }
                 }
             }
             var convertedModList = new List<string>();
