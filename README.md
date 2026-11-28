@@ -1,6 +1,16 @@
 # DivaModManager
 Diva Mod Manager is a tool that allows gamers to download, install, and manage mods for Hatsune Miku: Project Diva Mega Mix+. This manager relies on [DivaModLoader](https://github.com/blueskythlikesclouds/DivaModLoader) to load mods and is basically a GUI frontend with extra QoL features. This is also a fork of my other project, [Unverum](https://github.com/TekkaGB/Unverum), so if it looks familiar, that's why.
 
+## Fork notice
+This is a community-maintained fork of [TekkaGB/DivaModManager](https://github.com/TekkaGB/DivaModManager). Upstream has been inactive since January 2025, so get builds from [this repository's releases](https://github.com/NaughtDZ/DivaModManager/releases) instead.
+
+What is different from upstream 1.3.1:
+- Mod update checks no longer freeze the window. DivaModArchive's old `/api/v1/posts/posts?post_id=...` endpoint returns HTTP 400 and the uncaught error left the UI disabled; the check now uses `/api/v1/posts?limit=5000`, matches posts by id, and always restores the window.
+- Switching loadouts now writes the selected state back to each mod's `config.toml` (based on upstream PR #58). Config files that cannot be read or parsed are left untouched rather than overwritten.
+- Auto-update now checks this fork instead of the abandoned upstream.
+
+Your mods folder, loadouts, and settings are compatible, so you can unzip this build over an existing install. This is not an official release from the original author; please report problems in this repository's issues.
+
 ## Getting Started
 ### Prerequisites
 When you first open the exe, you'll get a message saying to install .NET 6 Runtime if you don't already have it installed. Please do so if that's the case.
