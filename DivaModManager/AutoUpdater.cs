@@ -22,7 +22,7 @@ namespace DivaModManager
     public class AutoUpdater
     {
         private static ProgressBox progressBox;
-        private static GitHubClient client = new GitHubClient(new ProductHeaderValue("DivaModManager"));
+        private static GitHubClient client = GitHubClientFactory.Create();
         private static HttpClient httpClient = new();
 
         public static async Task<bool> CheckForDMMUpdate(CancellationTokenSource cancellationToken)
@@ -73,6 +73,19 @@ namespace DivaModManager
                 }
                 else
                     Global.logger.WriteLine("No update for Diva Mod Manager available.", LoggerType.Info);
+            }
+            catch (RateLimitExceededException ex)
+            {
+                // Anonymous calls are limited to 60/hour per IP, so this is expected
+                // behind a shared connection and is not an application failure.
+                Global.logger.WriteLine(
+                    $"GitHub API rate limit reached; skipping the Diva Mod Manager update check until {ex.Reset.LocalDateTime:HH:mm}. " +
+                    "Set DMM_GITHUB_TOKEN to authenticate and raise the limit.",
+                    LoggerType.Warning);
+            }
+            catch (AbuseException)
+            {
+                Global.logger.WriteLine("GitHub temporarily refused the request; skipping the Diva Mod Manager update check.", LoggerType.Warning);
             }
             catch (Exception ex)
             {

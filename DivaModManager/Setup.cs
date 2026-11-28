@@ -27,7 +27,7 @@ namespace DivaModManager
     public static class Setup
     {
         private static ProgressBox progressBox;
-        private static GitHubClient client = new GitHubClient(new ProductHeaderValue("DivaModManager"));
+        private static GitHubClient client = GitHubClientFactory.Create();
         public static async Task<bool> CheckForDMLUpdate(CancellationTokenSource cancellationToken)
         {
             var gameFolder = Path.GetDirectoryName(Global.config.Configs[Global.config.CurrentGame].Launcher);
@@ -90,6 +90,21 @@ namespace DivaModManager
                     Global.logger.WriteLine("No update for DivaModLoader available.", LoggerType.Info);
                     return true;
                 }
+            }
+            catch (RateLimitExceededException ex)
+            {
+                // Anonymous calls are limited to 60/hour per IP, so this is expected
+                // behind a shared connection and is not an application failure.
+                Global.logger.WriteLine(
+                    $"GitHub API rate limit reached; skipping the DivaModLoader update check until {ex.Reset.LocalDateTime:HH:mm}. " +
+                    "Set DMM_GITHUB_TOKEN to authenticate and raise the limit.",
+                    LoggerType.Warning);
+                return false;
+            }
+            catch (AbuseException)
+            {
+                Global.logger.WriteLine("GitHub temporarily refused the request; skipping the DivaModLoader update check.", LoggerType.Warning);
+                return false;
             }
             catch (Exception ex)
             {
