@@ -2226,6 +2226,96 @@ namespace DivaModManager
                 Global.UpdateConfig();
             }
         }
+        // Keeps every mod's config.toml in sync with the enabled state of the loadout
+        // that was just selected (based on PR #58), without letting file IO hang the UI.
+        private async Task SyncConfigFilesWithLoadout()
+        {
+            var mods = Global.ModList.ToList();
+            var modsFolder = Global.config.Configs[Global.config.CurrentGame].ModsFolder;
+            await Task.Run(() =>
+            {
+                foreach (var mod in mods)
+                {
+                    var modFolder = $"{modsFolder}{Global.s}{mod.name}";
+                    var configPath = $"{modFolder}{Global.s}config.toml";
+                    if (!Directory.Exists(modFolder))
+                    {
+                        Global.logger.WriteLine($"Skipped loadout sync for {mod.name}: mod folder was not found", LoggerType.Warning);
+                        continue;
+                    }
+                    if (!File.Exists(configPath))
+                    {
+                        // Leave mods without a config alone: other flows ask the user before
+                        // creating one and a stub file could change how the mod loads.
+                        Global.logger.WriteLine($"Skipped loadout sync for {mod.name}: no config.toml to update", LoggerType.Info);
+                        continue;
+                    }
+                    var configString = ReadTextWithRetry(configPath);
+                    if (configString == null)
+                    {
+                        Global.logger.WriteLine($"Skipped loadout sync for {mod.name}: {configPath} could not be read", LoggerType.Warning);
+                        continue;
+                    }
+                    if (!Toml.TryToModel(configString, out TomlTable config, out var diagnostics) || config == null)
+                    {
+                        // Never rewrite a config we could not parse: that would silently drop
+                        // every setting the mod author put in it.
+                        Global.logger.WriteLine($"{diagnostics?[0]?.Message} for {mod.name}. Leaving {configPath} untouched", LoggerType.Warning);
+                        continue;
+                    }
+                    if (config.ContainsKey("enabled"))
+                        config["enabled"] = mod.enabled;
+                    else
+                        config.Add("enabled", mod.enabled);
+                    AddInclude(config);
+                    if (!WriteTextWithRetry(configPath, Toml.FromModel(config)))
+                        Global.logger.WriteLine($"Skipped loadout sync for {mod.name}: {configPath} could not be written", LoggerType.Warning);
+                }
+            });
+        }
+        // Bounded retry helpers: retrying IO forever could hang the window whenever
+        // another process kept a config.toml locked.
+        private static string ReadTextWithRetry(string path, int attempts = 5)
+        {
+            for (var attempt = 1; attempt <= attempts; attempt++)
+            {
+                try
+                {
+                    return File.ReadAllText(path);
+                }
+                catch (IOException) when (attempt < attempts)
+                {
+                    Thread.Sleep(50);
+                }
+                catch (Exception e)
+                {
+                    Global.logger.WriteLine($"Couldn't access {path} ({e.Message})", LoggerType.Error);
+                    return null;
+                }
+            }
+            return null;
+        }
+        private static bool WriteTextWithRetry(string path, string content, int attempts = 5)
+        {
+            for (var attempt = 1; attempt <= attempts; attempt++)
+            {
+                try
+                {
+                    File.WriteAllText(path, content);
+                    return true;
+                }
+                catch (IOException) when (attempt < attempts)
+                {
+                    Thread.Sleep(50);
+                }
+                catch (Exception e)
+                {
+                    Global.logger.WriteLine($"Couldn't write to {path} ({e.Message})", LoggerType.Error);
+                    return false;
+                }
+            }
+            return false;
+        }
         private async void LoadoutsBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (!IsLoaded)
@@ -2242,6 +2332,19 @@ namespace DivaModManager
                     Global.config.Configs[Global.config.CurrentGame].Loadouts[Global.config.Configs[Global.config.CurrentGame].CurrentLoadout] = new();
 
                 Global.ModList = Global.config.Configs[Global.config.CurrentGame].Loadouts[Global.config.Configs[Global.config.CurrentGame].CurrentLoadout];
+
+                // Disable the picker while config files are rewritten so a second switch
+                // cannot race this one.
+                LoadoutBox.IsEnabled = false;
+                try
+                {
+                    await SyncConfigFilesWithLoadout();
+                }
+                finally
+                {
+                    LoadoutBox.IsEnabled = true;
+                }
+
                 Refresh();
                 Global.logger.WriteLine($"Loadout changed to {LoadoutBox.SelectedItem}", LoggerType.Info);
                 await Task.Run(() => ModLoader.Build());
