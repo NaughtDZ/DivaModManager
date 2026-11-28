@@ -11,6 +11,11 @@ What is different from upstream 1.3.1:
 
 Your mods folder, loadouts, and settings are compatible, so you can unzip this build over an existing install. This is not an official release from the original author; please report problems in this repository's issues.
 
+## Credits
+These fixes are based on upstream pull requests that the original author never got to merge:
+- [@UnixNight](https://github.com/UnixNight) — [PR #56](https://github.com/TekkaGB/DivaModManager/pull/56), which tracked down the DivaModArchive update-check freeze and provided the first partial fix.
+- [@noovita24](https://github.com/noovita24) — [PR #58](https://github.com/TekkaGB/DivaModManager/pull/58), which proposed syncing loadout state into each mod's `config.toml`.
+
 ## Getting Started
 ### Prerequisites
 When you first open the exe, you'll get a message saying to install .NET 6 Runtime if you don't already have it installed. Please do so if that's the case.
